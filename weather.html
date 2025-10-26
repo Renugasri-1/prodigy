@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Weather & AQI App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      color: #fff;
+      text-align: center;
+      padding: 30px;
+      margin: 0;
+      transition: background 0.5s ease;
+    }
+
+    h1 {
+      margin-bottom: 20px;
+    }
+
+    input {
+      padding: 10px;
+      width: 250px;
+      border: none;
+      border-radius: 5px;
+      margin-bottom: 10px;
+    }
+
+    button {
+      padding: 10px 20px;
+      border: none;
+      background: #007bff;
+      color: white;
+      font-weight: bold;
+      border-radius: 5px;
+      cursor: pointer;
+      margin: 0 5px;
+    }
+
+    .weather-container {
+      margin-top: 30px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 20px;
+      display: inline-block;
+      backdrop-filter: blur(8px);
+    }
+
+    .weather-icon {
+      width: 80px;
+    }
+
+    .error {
+      color: #ffdddd;
+      margin-top: 10px;
+      font-weight: bold;
+    }
+
+    .aqi {
+      margin-top: 10px;
+      font-weight: bold;
+      font-size: 1.1rem;
+    }
+
+    /* Background classes */
+    .clear { background: linear-gradient(to top, #56ccf2, #2f80ed); }
+    .clouds { background: linear-gradient(to top, #bdc3c7, #2c3e50); }
+    .rain { background: linear-gradient(to top, #74ebd5, #ACB6E5); }
+    .snow { background: linear-gradient(to top, #e0eafc, #cfdef3); }
+    .thunderstorm { background: linear-gradient(to top, #232526, #414345); }
+    .mist, .fog, .haze { background: linear-gradient(to top, #606c88, #3f4c6b); }
+    .default-bg { background: linear-gradient(to right, #74ebd5, #9face6); }
+  </style>
+</head>
+<body class="default-bg">
+
+  <h1>🌍 Weather & AQI </h1>
+  <input type="text" id="locationInput" placeholder="Enter city (e.g., Paris)" />
+  <button onclick="getWeatherByInput()">Search</button>
+  <button onclick="getWeatherByGeolocation()">Use My Location</button>
+
+  <div id="weather" class="weather-container" style="display: none;">
+    <h2 id="locationName"></h2>
+    <img id="weatherIcon" class="weather-icon" />
+    <p id="description"></p>
+    <p id="temperature"></p>
+    <p id="humidity"></p>
+    <p class="aqi" id="aqi"></p>
+  </div>
+
+  <p id="error" class="error"></p>
+
+  <script>
+    const apiKey = "38395b90862a1e2a4e69704089772c28"; 
+
+    async function getWeather(lat, lon, locationLabel = "") {
+      try {
+        const weatherRes = await fetch(
+          `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`
+        );
+        const weatherData = await weatherRes.json();
+
+        const aqiRes = await fetch(
+          `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${apiKey}`
+        );
+        const aqiData = await aqiRes.json();
+
+        displayWeather(weatherData, aqiData, locationLabel);
+      } catch (err) {
+        showError("Failed to fetch weather or AQI data.");
+      }
+    }
+
+    function displayWeather(weather, aqiData, locationLabel) {
+      document.getElementById("weather").style.display = "block";
+      document.getElementById("error").textContent = "";
+
+      const iconCode = weather.weather[0].icon;
+      const iconUrl = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
+
+      const mainWeather = weather.weather[0].main.toLowerCase();
+
+      // Set background class based on weather
+      document.body.className = getWeatherBackground(mainWeather);
+
+      document.getElementById("locationName").textContent = locationLabel || `${weather.name}, ${weather.sys.country}`;
+      document.getElementById("weatherIcon").src = iconUrl;
+      document.getElementById("description").textContent = `Weather: ${weather.weather[0].description}`;
+      document.getElementById("temperature").textContent = `Temperature: ${weather.main.temp} °C`;
+      document.getElementById("humidity").textContent = `Humidity: ${weather.main.humidity}%`;
+
+      const aqi = aqiData.list[0].main.aqi;
+      const aqiText = getAqiDescription(aqi);
+      document.getElementById("aqi").innerHTML = `Air Quality Index: ${aqi} ${aqiText}`;
+    }
+
+    function getAqiDescription(aqi) {
+      switch (aqi) {
+        case 1: return "🌿 (Good)";
+        case 2: return "😊 (Fair)";
+        case 3: return "😐 (Moderate)";
+        case 4: return "😷 (Poor)";
+        case 5: return "☠️ (Very Poor)";
+        default: return "(Unknown)";
+      }
+    }
+
+    function getWeatherBackground(weatherType) {
+      const bgMap = {
+        clear: "clear",
+        clouds: "clouds",
+        rain: "rain",
+        snow: "snow",
+        thunderstorm: "thunderstorm",
+        mist: "mist",
+        fog: "fog",
+        haze: "haze"
+      };
+      return bgMap[weatherType] || "default-bg";
+    }
+
+    function showError(message) {
+      document.getElementById("weather").style.display = "none";
+      document.getElementById("error").textContent = message;
+      document.body.className = "default-bg";
+    }
+
+    function getWeatherByInput() {
+      const city = document.getElementById("locationInput").value.trim();
+      if (!city) {
+        showError("Please enter a city name.");
+        return;
+      }
+
+      fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}`)
+        .then(res => {
+          if (!res.ok) throw new Error("City not found");
+          return res.json();
+        })
+        .then(data => {
+          const { coord, name, sys } = data;
+          getWeather(coord.lat, coord.lon, `${name}, ${sys.country}`);
+        })
+        .catch(() => showError("Could not find weather for that city."));
+    }
+
+    function getWeatherByGeolocation() {
+      if (!navigator.geolocation) {
+        showError("Geolocation is not supported by your browser.");
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        position => {
+          const { latitude, longitude } = position.coords;
+          getWeather(latitude, longitude, "Your Location");
+        },
+        () => {
+          showError("Permission to access location was denied.");
+        }
+      );
+    }
+  </script>
+
+</body>
+</html>
